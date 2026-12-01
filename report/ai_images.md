@@ -1,7 +1,71 @@
 # Ảnh sinh bằng AI
 
-- Model / công cụ:
-- Prompt (ghi các prompt đã dùng):
-- Số ảnh sinh ra:            Số ảnh giữ lại:
-- Lỗi thường gặp ở ảnh AI:
-- So với ảnh CARLA, ảnh AI hơn gì và kém gì:
+- **Model / công cụ:**
+  - **Sinh ảnh cục bộ (22/25 ảnh giữ lại):** `SG161222/Realistic_Vision_V5.1_noVAE` (bản `Realistic_Vision_V5.1_fp16-no-ema.safetensors`, kiến trúc nền **Stable Diffusion v1.5**, giấy phép **CreativeML OpenRAIL-M**) kết hợp VAE đi kèm, chạy trên GPU **NVIDIA GeForce RTX 3050 Laptop (4 GB VRAM)** với `PyTorch 2.6.0+cu124` và `diffusers 0.43.0`. Tham số sinh: `DPMSolverMultistepScheduler` (DPM++ 2M Karras), `28 steps`, `guidance_scale = 7.0–7.5`, kích thước `768×432` (tỷ lệ 16:9).
+  - **Sinh ảnh bổ trợ ban đầu (3/25 ảnh giữ lại: `g1_01.png`, `g3_01.png`, `g5_01.png`):** `gemini-3.1-flash-image` (sau khi sinh 3 ảnh chạm giới hạn quota nên chuyển sang chạy Stable Diffusion cục bộ cho toàn bộ lô còn lại; 3 ảnh được chuẩn hóa về đúng kích thước `768×432` PNG bằng bộ lọc LANCZOS để đồng bộ cả tập).
+  - **Gán nhãn & kiểm tra chất lượng (`ai_images/boxes.xml`):** Tạo đề xuất box ban đầu bằng `YOLO11x` (`imgsz=1280`, ánh xạ lớp COCO `person → person`, `car/truck → car`, `bus → bus`, bỏ qua `motorcycle/bicycle`), sau đó rà soát trực quan 100% toàn bộ 25 ảnh ở tỷ lệ 1:1 và phóng to 2× trên các vùng đông/khó để xóa box sai và box trùng, tách box gộp, bổ sung đối tượng bị sót, chỉnh sát biên và gán chính xác thuộc tính `occluded` / `truncated`. Kết quả xuất chuẩn **CVAT for images 1.1** (`ai_images/boxes.xml`, đã xác thực qua `simkit.cvat.parse_xml` và `scripts/label_ai.py --resume ai_images/boxes.xml`).
+
+- **Prompt (ghi các prompt đã dùng):**
+  - **Negative prompt chung (dùng cho toàn bộ ảnh Realistic Vision V5.1):**
+    `cartoon, anime, illustration, painting, 3d render, cgi, watermark, text overlay, timestamp, hud, aerial view, drone view, bird eye view, high angle, low ground angle, shallow depth of field, heavy bokeh, blurry, out of focus, deformed car, warped wheels, extra limbs, distorted face, duplicate bus, floating car, collage, split screen`
+  - **Nhóm G1 — Trẻ em xuất hiện từ sau xe buýt đang đỗ (`g1_01.png`–`g1_05.png`):**
+    - `g1_01.png` (Gemini): `Realistic wide-angle 16:9 car dashcam photo on a Vietnamese residential city street in daytime, a yellow-and-blue Vietnamese city bus parked along the right curb, a young Vietnamese school child wearing a backpack suddenly stepping out into the road from behind the front of the parked bus, partially occluded by the bus nose, a white sedan in the opposite lane, concrete storefronts and trees along the street, natural daylight, candid dashcam footage look, no text overlay or HUD`
+    - `g1_02.png` (SD 1.5, seed `202602`): `small boy walking out from beside a large parked green bus on right side of Vietnamese city street, car windshield dashcam perspective, daytime, storefront shops, sharp focus, documentary street photo`
+    - `g1_03.png` (SD 1.5, seed `202603`): `a little girl in school uniform crossing the street in front of a stopped blue and white passenger bus, Vietnamese urban neighborhood road, forward car dashcam photograph, parked car on left, natural daylight`
+    - `g1_04.png` (SD 1.5, seed `202604`): `child stepping onto crosswalk next to a parked red and yellow Hanoi city bus on the right curb, car dashcam photo, daytime Vietnamese street with trees and cars ahead, realistic raw photograph`
+    - `g1_05.png` (SD 1.5, seed `202606`): `small kid running across road beside a parked city bus at a bus stop, Vietnamese residential street daytime, car dashboard camera photo, storefronts and motorbike nearby, sharp realistic photography`
+  - **Nhóm G2 — Đêm mưa, người băng qua đường (`g2_01.png`–`g2_05.png`):**
+    - `g2_01.png` (SD 1.5, seed `172911`): `dashcam photo, Hanoi city street at night, heavy rain, falling rain streaks in headlights, pedestrian with umbrella crossing wet road, glowing street reflections, city bus and cars ahead, realistic night photography`
+    - `g2_02.png` (SD 1.5, seed `172913`): `car dashcam photo, Ho Chi Minh City street at night in heavy rain, pedestrian holding umbrella crossing street, stopped green bus and red sedan, neon reflections on puddles, raindrops on road, raw candid night photo`
+    - `g2_03.png` (SD 1.5, seed `172916`): `car windshield dashcam photo, narrow Vietnamese street night rainstorm, glowing oncoming headlights, woman with umbrella and man crossing wet street, hatchback car and scooter rider, rain streaks, realistic`
+    - `g2_04.png` (SD 1.5, seed `202612`): `two pedestrians in raincoats crossing zebra crosswalk on rainy Hanoi street at night, red taillights and headlight reflections on wet road, stopped bus and sedan nearby, car dashcam photograph, sharp`
+    - `g2_05.png` (SD 1.5, seed `202613`): `man walking across rain-soaked Vietnamese boulevard at night under streetlights, passing bus and two cars with headlights on, visible falling rain streaks and reflections, car windshield dashcam photo`
+  - **Nhóm G3 — Ngõ hẹp ban ngày, nhiều người và xe đỗ (`g3_01.png`–`g3_05.png`):**
+    - `g3_01.png` (Gemini): `Realistic wide-angle 16:9 car dashcam photo driving slowly through a narrow Vietnamese urban alley in bright daytime, tight tube houses with balconies and tangled overhead power lines, a silver sedan and a white hatchback parked tightly along the right wall, three local pedestrians walking along the narrow lane and a person riding a scooter approaching, natural daylight shadows, authentic dashcam perspective, no HUD`
+    - `g3_02.png` (SD 1.5, seed `202623`): `parked white van and dark car squeezing a narrow Vietnamese neighborhood alley, three pedestrians walking ahead and a scooter rider approaching, daytime street life, forward car dashcam view, candid`
+    - `g3_03.png` (SD 1.5, seed `202624`): `narrow Vietnamese urban street lane with two parked sedans on the curb, pedestrians walking with bags and a cyclist passing through, concrete shophouses, daytime car dashcam photo, realistic photography`
+    - `g3_04.png` (SD 1.5, seed `172925`): `dashcam photo, narrow Vietnamese market alley daytime, pickup truck and parked sedan on roadside, shoppers walking with bags along narrow lane, colorful shop awnings, motorbike rider, documentary street photo`
+    - `g3_05.png` (SD 1.5, seed `202622`): `silver sedan and white hatchback parked tightly in a narrow Hanoi residential street alley, people walking along both sides, motorbikes parked by doors, daytime car dashcam perspective, sharp photo`
+  - **Nhóm G4 — Sương mù hoặc ngược sáng (`g4_01.png`–`g4_05.png`):**
+    - `g4_01.png` (SD 1.5, seed `172931`): `dashcam photo, northern Vietnamese road in dense morning fog, heavy white mist low visibility, passenger bus with glowing red taillights ahead, two cars in fog, pedestrian walking on right roadside, realistic photo`
+    - `g4_02.png` (SD 1.5, seed `172933`): `dashcam photo, misty Vietnamese highway in thick morning fog, green passenger coach bus ahead with rear lights, dark SUV in left lane, two people walking on roadside shoulder, damp asphalt, documentary photo`
+    - `g4_03.png` (SD 1.5, seed `172934`): `car dashcam photo, Vietnamese city avenue driving into blinding low afternoon sun, strong backlighting and lens flare, silhouetted city bus and two cars ahead, pedestrian crossing road in silhouette, realistic`
+    - `g4_04.png` (SD 1.5, seed `172935`): `dashcam photo, Vietnamese street facing bright golden sunrise backlighting, intense sun glare washing out contrast, yellow city bus and cars driving ahead, pedestrian walking along sunlit curb, raw candid photo`
+    - `g4_05.png` (SD 1.5, seed `172936`): `forward dashcam photo, Vietnamese road in dense fog and haze, city bus and two cars dimly visible ahead with headlights on, person standing by roadside bus stop, low contrast misty atmosphere, realistic`
+  - **Nhóm G5 — Giờ tan tầm đông đúc (`g5_01.png`–`g5_05.png`):**
+    - `g5_01.png` (Gemini): `Realistic wide-angle 16:9 car dashcam photo on a busy Hanoi main street during late-afternoon rush hour, congested mixed traffic with a red-and-yellow Hanoi city bus in the right lane, three passenger cars queued across the lanes, several motorbike riders wearing helmets weaving nearby and pedestrians walking along the sidewalk and crosswalk, warm late afternoon light, clear foreground objects, candid dashcam perspective, no HUD`
+    - `g5_02.png` (SD 1.5, seed `172941`): `dashcam photo, crowded Hanoi city street late afternoon rush hour, red and yellow city bus in right lane, three cars queued ahead, motorbike riders with helmets and pedestrians near curb, warm light, realistic`
+    - `g5_03.png` (SD 1.5, seed `172944`): `dashcam photo, congested Vietnamese commercial avenue evening rush hour, brake lights on three cars ahead, white and blue bus on left, motorbike riders and pedestrians near shops, dusk light, documentary`
+    - `g5_04.png` (SD 1.5, seed `172945`): `forward dashcam photo, busy Vietnamese main street morning rush hour, green city bus, silver minivan and two sedans in traffic, motorbike commuters with helmets and pedestrians on crosswalk, sunlit street`
+    - `g5_05.png` (SD 1.5, seed `202631`): `car windshield dashcam view in crowded Hanoi rush hour traffic, large yellow city bus and three sedans directly ahead, motorbike commuters wearing helmets beside cars, pedestrians at curb, afternoon light`
+
+- **Số ảnh sinh ra:** `50` ảnh (3 ảnh Gemini + 32 ảnh SD vòng 1 + 15 ảnh SD vòng 2) · **Số ảnh giữ lại:** `25` ảnh (loại `25` ảnh; tỷ lệ giữ 50%, đủ 5 ảnh/nhóm).
+
+  | Nhóm | Kịch bản | Đã sinh | Giữ lại | Lý do chính loại bỏ ảnh không đạt |
+  |---|---|---:|---:|---|
+  | **G1** | Trẻ em xuất hiện gần xe buýt đỗ | 13 | 5 (`g1_01`–`g1_05`) | Vòng 1 SD thiếu trẻ em hoặc thiếu xe buýt do nhiều chi tiết nền làm loãng trọng tâm CLIP; xe con biến dạng nhẹ |
+  | **G2** | Đêm mưa, người băng qua đường | 10 | 5 (`g2_01`–`g2_05`) | Góc máy quá sát mặt đường và xóa phông bokeh mờ nặng (`g2_s02`, `g2_s07`), ảnh quá tối thiếu người băng qua (`g2_s05`) |
+  | **G3** | Ngõ hẹp ban ngày, nhiều người và xe đỗ | 11 | 5 (`g3_01`–`g3_05`) | Ngõ hoàn toàn trống không có người/xe đỗ (`g3_s02`, `g3_s06`), lỗi chia đôi khung hình split-screen (`g3_r01`) |
+  | **G4** | Sương mù hoặc ngược sáng | 7 | 5 (`g4_01`–`g4_05`) | Đường sương mù/hoàng hôn hoàn toàn vắng xe và người (`g4_s02`, `g4_s07`) |
+  | **G5** | Giờ tan tầm đông đúc | 9 | 5 (`g5_01`–`g5_05`) | Sai góc nhìn thành ảnh chụp từ cầu vượt/flycam trên cao (`g5_s02`, `g5_s03`), hiệu ứng phơi sáng vệt đèn giả (`g5_r02`) |
+  | **Tổng** | **5 nhóm (242 box: 157 `person`, 72 `car`, 13 `bus`; 151 `occluded`, 17 `truncated`)** | **50** | **25** | **Loại 25 ảnh không đạt kịch bản, sai góc dashcam hoặc biến dạng** |
+
+- **Lỗi thường gặp ở ảnh AI:**
+  1. **Trôi bố cục khi prompt có nhiều chủ thể tương tác (composition drift):** Với kiến trúc SD 1.5, khi mô tả đồng thời nhiều yếu tố (phố Việt Nam + xe buýt đỗ + trẻ em bước ra + xe con + cây cối), model dễ bỏ sót một chủ thể quan trọng (ở vòng 1 G1 nhiều ảnh có xe buýt nhưng không có trẻ em, hoặc có trẻ em qua đường nhưng mất xe buýt; ở G3 từ khóa "narrow alley" hay sinh ngõ trống). Đưa chủ thể cốt lõi lên 15 token đầu ở vòng 2 cải thiện rõ rệt tỷ lệ đạt.
+  2. **Lệch góc nhìn camera hành trình (dashcam):** Khi có từ khóa "crowded city street" hoặc "wet road reflections", model hay sinh góc cao như chụp từ cầu vượt/drone (G5 vòng 1) hoặc hạ máy quá thấp sát vũng nước kèm hiệu ứng xóa phông nghệ thuật (G2 vòng 1) — không giống ống kính góc rộng nét sâu gắn kính lái.
+  3. **Lỗi ghép khung hình (split-screen) và vật thể dư/lệch tỷ lệ:** Xuất hiện ảnh chia đôi hai con ngõ song song (`g3_r01`, đã loại); một số xe con ở góc nghiêng bị kéo hơi dài phần thân hoặc lẫn hình dáng giữa xe van và xe buýt cỡ nhỏ (`g1_04`, `g3_02`).
+  4. **Chữ biển hiệu, biển số và chi tiết người ở xa bị biến dạng:** Các dòng chữ trên biển cửa hàng, đèn LED tuyến xe buýt và biển số xe thường bị méo ký tự (nhất là trên SD 1.5; Gemini làm tốt hơn nhưng vẫn đôi chỗ sai dấu tiếng Việt như "HẦN MÔI BỨG BUS" ở `g5_01`). Khuôn mặt, bàn tay/chân của người đi bộ ở tầm trung–xa đôi khi bị nhòe nhẹ (như nét mặt người đi bộ bên phải ở `g1_04`).
+  5. **Thiên hướng sinh cảnh trống trong thời tiết cực đoan:** Khi tăng mạnh từ khóa sương mù dày hoặc ngược sáng gắt ở G4, model có xu hướng vẽ phong cảnh đường vắng thay vì giữ đủ xe buýt, ô tô và người đi bộ, buộc phải sinh dư rồi lọc.
+
+- **So với ảnh CARLA, ảnh AI hơn gì và kém gì:**
+  - **Ảnh AI hơn CARLA:**
+    - **Tính chân thực miền bối cảnh Việt Nam vượt trội:** Thể hiện sống động đặc trưng giao thông Việt Nam mà Town03 trong CARLA hoàn toàn thiếu — nhà ống, dây điện chằng chịt, biển hiệu cửa hàng, ngõ hẹp, vỉa hè chợ, xe máy/xe đạp chen lẫn ô tô và xe buýt màu sắc thực tế của Hà Nội/TP.HCM.
+    - **Đa dạng đối tượng và tình huống hiếm rất cao:** Khắc phục triệt để điểm yếu chí mạng của lô CARLA (30/30 ảnh lặp đúng 1 nhân vật áo nâu và 1 xe buýt trắng đặt ngang 90°). Ảnh AI tạo được trẻ em mặc đồng phục/đeo cặp, người mặc áo mưa, cầm ô dưới mưa, người lái xe hai bánh đội mũ bảo hiểm, đa dạng kiểu dáng/màu sắc ô tô và xe buýt.
+    - **Hiệu ứng thời tiết và ánh sáng tự nhiên hơn hẳn:** Mưa đêm có phản xạ neon/đèn pha chân thực trên mặt đường ướt; sương mù dày làm giảm độ tương phản theo chiều sâu thật; ngược sáng có quầng chói ống kính (`lens flare`) và bóng đổ ngược sáng rõ nét — những thứ CARLA ở lô S-01 xử lý rất yếu (mưa 42 nhưng không có hạt mưa, hầm chui vẫn ướt bóng).
+    - **Không gặp lỗi va chạm/xuyên vật thể cứng như script spawn 3D:** Không xuất hiện lỗi cây mọc xuyên xe buýt hay cột bê tông hầm cắt đôi xe buýt như ở CARLA (#02, #24).
+  - **Ảnh AI kém CARLA:**
+    - **Không có nhãn tự động (ground truth) chính xác từng pixel:** CARLA tự sinh tức thì 2D bounding box, instance segmentation 16-bit, semantic mask, chỉ số `visibility` chính xác (và có thể xuất thêm depth/LiDAR 3D). Với ảnh AI, phải tự gán nhãn thủ công hoặc bán tự động tốn nhiều thời gian, dễ phát sinh ranh giới mơ hồ ở đám đông ban đêm hoặc vật thể nhỏ trong sương mù, và không có thông tin 3D/độ sâu.
+    - **Khó kiểm soát hình học camera và tham số định lượng:** Không thể ấn định chính xác độ cao camera `1,6 m`, góc chúi `−5°`, `FOV 90°`, hay khoảng cách vật thể `10–12 m` như trong CARLA; tỷ lệ khung cảnh và tiêu cự thay đổi ngẫu nhiên giữa các ảnh.
+    - **Không nhất quán theo chuỗi thời gian (temporal consistency):** Mỗi ảnh AI là một khung hình rời rạc độc lập, không sinh được chuỗi video vật lý chuẩn cho bài toán theo dõi đối tượng (tracking) hoặc dự đoán quỹ đạo như mô phỏng 3D.
+    - **Tỷ lệ ảnh hỏng phải rà lọc cao và còn lỗi vi chi tiết:** Phải sinh gấp đôi số lượng cần dùng (50 ảnh giữ 25) để lọc các ảnh lệch góc máy, thiếu đối tượng hoặc biến dạng chi tiết nhỏ (chữ viết, biển số, khuôn mặt/chân tay ở xa).
+  - **Nhận xét tổng hợp:** Mô phỏng CARLA và ảnh AI bổ trợ trực tiếp cho nhau — CARLA mạnh về kiểm soát tham số vật lý, chuỗi khung hình và nhãn chính xác ở quy mô lớn, còn ảnh AI bù đắp hiệu quả khoảng trống miền thị giác Việt Nam và các ca hiếm/thời tiết khắc nghiệt mà môi trường 3D khó dựng nhanh.
